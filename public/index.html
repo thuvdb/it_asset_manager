@@ -1,0 +1,1783 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IT Asset Management Dashboard</title>
+    <!-- ====== LIBS: dùng 1 phiên bản cho mỗi thư viện, và đảm bảo Recharts load trước React code ====== -->
+    <!-- Tailwind -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM (React 17 để chạy với Babel in-browser) -->
+    <!-- <script src="https://unpkg.com/react@17/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@17/umd/react-dom.development.js" crossorigin></script> -->
+    <!-- React & ReactDOM (React 17 để chạy với Babel in-browser) -->
+    <script src="./libs/react.development.js"></script>
+    <script src="./libs/react-dom.development.js"></script>
+    <!-- PropTypes -->
+    <script src="./libs/prop-types.min.js"></script>
+    <!-- Recharts v1.8.5 -->
+    <script src="/libs/Recharts.min.js"></script>
+    <!-- Lucide icons (1 copy) -->
+    <!-- <script src="https://unpkg.com/lucide@latest"></script> -->
+    <!-- <script src="/libs/lucide.min.js"></script> -->
+    <script src="./libs/lucide-wrapper.js"></script>
+    <!-- Lucide Icons - QUAN TRỌNG: phải dùng link này -->
+    <!-- <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.1/dist/umd/lucide.min.js"></script> -->
+    <!-- <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.js"></script> -->
+     <!-- Babel -->
+    <script src="./libs/babel.min.js"></script>
+    <!-- XLSX for Excel import (1 copy) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+    <!-- QRCode generator -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+    <!-- Recharts (UMD) - PHẢI load trước Babel và trước code React của bạn -->
+    
+    <!-- PropTypes (cần cho Recharts v1.x) -->
+    <!-- <script src="https://unpkg.com/prop-types/prop-types.min.js"></script> -->
+    
+    
+
+    <!-- Babel (biên dịch mã JSX trong thẻ type="text/babel") -->
+    <!-- <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script> -->
+    
+
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+                'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+        }
+
+        .scrollbar-thin::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        .scrollbar-thin::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+
+        .scrollbar-thin::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 3px;
+        }
+
+        .scrollbar-thin::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(-100%); }
+            to { transform: translateX(0); }
+        }
+
+        .slide-in {
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .animate-pulse-slow {
+            animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useMemo } = React;
+        const { LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } = Recharts;
+
+        // helper to call API
+            const api = {
+            getDevices: async () => {
+                const res = await fetch('/api/devices');
+                return res.json();
+            },
+            getIncidents: async () => {
+                const res = await fetch('/api/incidents');
+                return res.json();
+            },
+            createDevice: async (d) => {
+                const res = await fetch('/api/devices', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(d) });
+                return res.json();
+            },
+            updateDevice: async (id, d) => {
+                const res = await fetch(`/api/devices/${id}`, { method: 'PUT', headers: {'Content-Type':'application/json'}, body: JSON.stringify(d) });
+                return res.json();
+            },
+            deleteDevice: async (id) => {
+                const res = await fetch(`/api/devices/${id}`, { method: 'DELETE' });
+                return res.json();
+            },
+            bulkDevices: async (devices) => {
+                const res = await fetch('/api/devices/bulk', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ devices }) });
+                return res.json();
+            },
+            };
+
+        // Icons Component
+        const Icon = ({ name, size = 20, className = "" }) => {
+            const iconRef = useRef(null);
+            
+            useEffect(() => {
+                // if (iconRef.current && lucide.icons[name]) {
+                if (iconRef.current && window.lucide) {
+                    const svg = window.lucide.createElement(name);
+                        if (svg) {
+                            svg.setAttribute('width', size);
+                            svg.setAttribute('height', size);
+                            iconRef.current.innerHTML = '';
+                            iconRef.current.appendChild(svg);
+                        }
+                    }
+                    /* // Lucide 0.263.1 dùng createIcons()
+                    const iconName = name.charAt(0).toUpperCase() + name.slice(1).replace(/-./g, x => x[1].toUpperCase());
+                    // iconRef.current.innerHTML = lucide.icons[name].toSvg({ size });
+                    
+                    iconRef.current.innerHTML = '';
+                    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                    svg.setAttribute('width', size);
+                    svg.setAttribute('height', size);
+                    svg.setAttribute('viewBox', '0 0 24 24');
+                    svg.setAttribute('fill', 'none');
+                    svg.setAttribute('stroke', 'currentColor');
+                    svg.setAttribute('stroke-width', '2');
+                    svg.setAttribute('stroke-linecap', 'round');
+                    svg.setAttribute('stroke-linejoin', 'round');
+                    
+                    iconRef.current.appendChild(svg);
+                    // Gọi createIcons để render
+                    window.lucide.createIcons({
+                        icons: { [name]: window.lucide.icons[iconName] },
+                        nameAttr: 'data-lucide'
+                    }); */
+                
+            }, [name, size]);
+            // return <span ref={iconRef} className={`inline-flex items-center justify-center ${className}`} data-lucide={name}></span>;
+            return <span ref={iconRef} className={`inline-flex items-center justify-center ${className}`}></span>;
+            // return <span ref={iconRef} className={`inline-flex items-center justify-center ${className}`}></span>;
+        };
+
+        /* const DeviceModal = ({ formData, setFormData }) => {
+            return (
+                <input 
+                value={formData.name} 
+                onChange={(e) => setFormData({...formData, name: e.target.value})}
+                />
+            );
+            }; */
+        
+        // Modal Components
+            const DeviceModal = ({ modalType, formData, setFormData, onSave, onClose }) => {
+                const handleInputChange = (e) => {
+                    const { name, value } = e.target;
+                    setFormData(prev => ({ ...prev, [name]: value }));
+                 };
+                if (!modalType || (modalType !== 'add' && modalType !== 'edit')) return null;
+
+                return (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                        <div className="bg-gray-800 rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto scrollbar-thin">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-2xl font-bold text-white">
+                                    {modalType === 'add' ? 'Thêm thiết bị mới' : 'Chỉnh sửa thiết bị'}
+                                </h3>
+                                <button
+                                    // onClick={(onClose) => setModalType(null)}
+                                    onClick={onClose}
+                                    className="text-gray-400 hover:text-white transition-colors"
+                                >
+                                    <Icon name="x" size={24} />
+                                </button>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {[
+                                    { field: 'name', label: 'Tên thiết bị', type: 'text' },
+                                    { field: 'type', label: 'Loại thiết bị', type: 'text' },
+                                    { field: 'serial', label: 'Số serial', type: 'text' },
+                                    { field: 'assetCode', label: 'Mã TS/CCDC', type: 'text' },
+                                    { field: 'user', label: 'Cán bộ sử dụng', type: 'text' },
+                                    { field: 'department', label: 'Đơn vị quản lý', type: 'text' },
+                                    { field: 'source', label: 'Nguồn cấp', type: 'text' },
+                                    { field: 'supplier', label: 'Công ty cấp', type: 'text' },
+                                    { field: 'manufacturer', label: 'Hãng sản xuất', type: 'text' },
+                                    { field: 'warrantyPeriod', label: 'Thời hạn bảo hành', type: 'text' },
+                                    { field: 'warrantyType', label: 'Hình thức bảo hành', type: 'text' },
+                                    { field: 'hostname', label: 'Hostname', type: 'text' },
+                                    { field: 'macAddress', label: 'MAC Address', type: 'text' }
+                                ].map(({ field, label, type }) => (
+                                    <div key={field} className="col-span-1">
+                                        <label className="block text-gray-400 text-sm mb-2">{label}</label>
+                                        <input
+                                            type={type}
+                                            name={field}
+                                            value={formData[field] || ''}
+                                            onChange={handleInputChange}
+                                            // onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
+                                            // onChange={(e) => setFormData({...formData, name: e.target.value})}
+                                            className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                        />
+                                    </div>
+                                ))}
+                                
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Tình trạng</label>
+                                    <select
+                                        name="status"  // ← Thêm dòng này
+                                        value={formData.status || 'Đang sử dụng'}
+                                        onChange={handleInputChange}
+                                        // onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    >
+                                        <option value="Đang sử dụng">Đang sử dụng</option>
+                                        <option value="Lưu kho">Lưu kho</option>
+                                        <option value="Hỏng">Hỏng</option>
+                                        <option value="Đã thanh lý">Đã thanh lý</option>
+                                    </select>
+                                </div>
+                                
+                                <div className="col-span-2">
+                                    <label className="block text-gray-400 text-sm mb-2">Ghi chú</label>
+                                    <textarea
+                                        name="notes"  // ← Thêm dòng này
+                                        value={formData.notes || ''}
+                                        onChange={handleInputChange}
+                                        // onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                                        rows="3"
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+                            </div>
+                            
+                            <div className="flex justify-end space-x-3 mt-6">
+                                <button
+                                    // onClick={(onClose) => setModalType(null)}
+                                    onClick={onClose}
+                                    className="px-6 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    onClick={onSave}
+                                    className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
+                                >
+                                    {modalType === 'add' ? 'Thêm' : 'Cập nhật'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+            //  Tạo DeviceModal cho Văn phòng
+            const OfficeDeviceModal = ({ modalType, formData, setFormData, onSave, onClose }) => {
+                const handleInputChange = (e) => {
+                    const { name, value } = e.target;
+                    setFormData(prev => ({ ...prev, [name]: value }));
+                };
+
+                if (!modalType || (modalType !== 'add' && modalType !== 'edit')) return null;
+
+                return (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                        <div className="bg-gray-800 rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto scrollbar-thin">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-2xl font-bold text-white">
+                                    {modalType === 'add' ? 'Thêm thiết bị văn phòng' : 'Chỉnh sửa thiết bị văn phòng'}
+                                </h3>
+                                <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
+                                    <Icon name="x" size={24} />
+                                </button>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Tên thiết bị</label>
+                                    <input
+                                        type="text"
+                                        name="name"
+                                        value={formData.name || ''}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Loại thiết bị</label>
+                                    <input
+                                        type="text"
+                                        name="type"
+                                        value={formData.type || ''}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Mã TS/CCDC</label>
+                                    <input
+                                        type="text"
+                                        name="assetCode"
+                                        value={formData.assetCode || ''}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Ngày cấp</label>
+                                    <input
+                                        type="date"
+                                        name="issueDate"
+                                        value={formData.issueDate ? new Date(formData.issueDate).toISOString().split('T')[0] : ''}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Phòng ban</label>
+                                    <input
+                                        type="text"
+                                        name="department"
+                                        value={formData.department || ''}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+                                
+                                <div className="col-span-1">
+                                    <label className="block text-gray-400 text-sm mb-2">Tình trạng</label>
+                                    <select
+                                        name="status"
+                                        value={formData.status || 'Đang sử dụng'}
+                                        onChange={handleInputChange}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    >
+                                        <option value="Đang sử dụng">Đang sử dụng</option>
+                                        <option value="Lưu kho">Lưu kho</option>
+                                        <option value="Hỏng">Hỏng</option>
+                                        <option value="Đã thanh lý">Đã thanh lý</option>
+                                    </select>
+                                </div>
+                                
+                                <div className="col-span-2">
+                                    <label className="block text-gray-400 text-sm mb-2">Ghi chú</label>
+                                    <textarea
+                                        name="notes"
+                                        value={formData.notes || ''}
+                                        onChange={handleInputChange}
+                                        rows="3"
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+                            </div>
+                            
+                            <div className="flex justify-end space-x-3 mt-6">
+                                <button
+                                    onClick={onClose}
+                                    className="px-6 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    onClick={onSave}
+                                    className="px-6 py-2 bg-violet-600 text-white rounded-lg hover:bg-violet-700 transition-colors"
+                                >
+                                    {modalType === 'add' ? 'Thêm' : 'Cập nhật'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+            
+
+        // Sidebar Component
+            const Sidebar = ({ currentPage, setCurrentPage, deviceCategory, setDeviceCategory, sidebarOpen, setSidebarOpen }) => {
+                const [devicesExpanded, setDevicesExpanded] = useState(false);
+
+                const handleDeviceMenuClick = (category) => {
+                    setDeviceCategory(category);
+                    setCurrentPage('devices');
+                };
+
+                return (
+                    <div className={`${sidebarOpen ? 'w-64' : 'w-20'} bg-gray-900 h-screen transition-all duration-300 flex flex-col`}>
+                        <div className="flex items-center justify-between p-4 border-b border-gray-800">
+                            <h1 className={`text-white font-bold ${sidebarOpen ? 'text-xl' : 'text-sm'} transition-all`}>
+                                {sidebarOpen ? 'IT Asset Manager' : 'ITAM'}
+                            </h1>
+                            <button
+                                onClick={() => setSidebarOpen(!sidebarOpen)}
+                                className="text-gray-400 hover:text-white transition-colors"
+                            >
+                                <Icon name={sidebarOpen ? "menu" : "menu"} />
+                            </button>
+                        </div>
+                        
+                        <nav className="flex-1 p-4">
+                            <div className="space-y-2">
+                                <button
+                                    onClick={() => setCurrentPage('dashboard')}
+                                    className={`w-full flex items-center ${sidebarOpen ? 'px-4' : 'justify-center'} py-3 rounded-lg transition-all ${
+                                        currentPage === 'dashboard' 
+                                            ? 'bg-violet-600 text-white' 
+                                            : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                    }`}
+                                >
+                                    <Icon name="layout-dashboard" />
+                                    {sidebarOpen && <span className="ml-3">Dashboard</span>}
+                                </button>
+
+                                {/* Menu Quản lý Thiết bị có submenu */}
+                                <div>
+                                    <button
+                                        onClick={() => setDevicesExpanded(!devicesExpanded)}
+                                        className={`w-full flex items-center ${sidebarOpen ? 'px-4 justify-between' : 'justify-center'} py-3 rounded-lg transition-all ${
+                                            currentPage === 'devices'
+                                                ? 'bg-violet-600 text-white' 
+                                                : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-center">
+                                            <Icon name="monitor" />
+                                            {sidebarOpen && <span className="ml-3">Quản lý Thiết bị</span>}
+                                        </div>
+                                        {sidebarOpen && (
+                                            <Icon name={devicesExpanded ? "chevron-down" : "chevron-right"} size={16} />
+                                        )}
+                                    </button>
+
+                                    {/* Submenu */}
+                                    {sidebarOpen && devicesExpanded && (
+                                        <div className="ml-4 mt-1 space-y-1">
+                                            <button
+                                                onClick={() => handleDeviceMenuClick('it')}
+                                                className={`w-full flex items-center px-4 py-2 rounded-lg text-sm transition-all ${
+                                                    currentPage === 'devices' && deviceCategory === 'it'
+                                                        ? 'bg-violet-500 text-white'
+                                                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                                }`}
+                                            >
+                                                <Icon name="cpu" size={16} />
+                                                <span className="ml-2">Thiết bị CNTT</span>
+                                            </button>
+                                            <button
+                                                onClick={() => handleDeviceMenuClick('office')}
+                                                className={`w-full flex items-center px-4 py-2 rounded-lg text-sm transition-all ${
+                                                    currentPage === 'devices' && deviceCategory === 'office'
+                                                        ? 'bg-violet-500 text-white'
+                                                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                                }`}
+                                            >
+                                                <Icon name="briefcase" size={16} />
+                                                <span className="ml-2">Thiết bị Văn phòng</span>
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button
+                                    onClick={() => setCurrentPage('reports')}
+                                    className={`w-full flex items-center ${sidebarOpen ? 'px-4' : 'justify-center'} py-3 rounded-lg transition-all ${
+                                        currentPage === 'reports'
+                                            ? 'bg-violet-600 text-white' 
+                                            : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                                    }`}
+                                >
+                                    <Icon name="file-text" />
+                                    {sidebarOpen && <span className="ml-3">Báo cáo</span>}
+                                </button>
+                            </div>
+                        </nav>
+                        
+                        <div className="p-4 border-t border-gray-800">
+                            <div className={`flex items-center ${sidebarOpen ? 'space-x-3' : 'justify-center'}`}>
+                                <div className="w-8 h-8 bg-violet-600 rounded-full flex items-center justify-center text-white font-bold">
+                                    A
+                                </div>
+                                {sidebarOpen && (
+                                    <div>
+                                        <p className="text-white text-sm">Admin</p>
+                                        <p className="text-gray-400 text-xs">Quản trị viên</p>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                );
+            };  
+
+        // Dashboard Page
+            const DashboardPage = ({ stats, activityData, deviceTypeData, COLORS, refreshKey }) => (
+                <div className="p-6 space-y-6 fade-in">
+                    /* <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-3xl font-bold text-white">Dashboard</h2>
+                        <div className="flex items-center space-x-2 text-gray-400">
+                            <Icon name="refresh-cw" size={16} className={refreshKey % 2 === 0 ? '' : 'animate-pulse-slow'} />
+                            <span className="text-sm">Tự động làm mới sau 35s</span>
+                        </div>
+                    </div> */
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        {[
+                            { title: 'Tổng thiết bị', value: stats.total, icon: 'monitor', color: 'bg-violet-600' },
+                            { title: 'Đang Online', value: stats.online, icon: 'wifi', color: 'bg-green-600' },
+                            { title: 'Đang hỏng', value: stats.broken, icon: 'alert-triangle', color: 'bg-red-600' },
+                            { title: 'Sắp hết BH', value: stats.expiringWarranty, icon: 'clock', color: 'bg-yellow-600' }
+                        ].map((stat, index) => (
+                            <div key={index} className="bg-gray-800 rounded-xl p-6 hover:bg-gray-750 transition-all cursor-pointer transform hover:scale-105">
+                                <div className="flex items-center justify-between">
+                                    <div>
+                                        <p className="text-gray-400 text-sm">{stat.title}</p>
+                                        <p className="text-3xl font-bold text-white mt-2">{stat.value}</p>
+                                    </div>
+                                    <div className={`${stat.color} p-3 rounded-lg`}>
+                                        <Icon name={stat.icon} size={24} className="text-white" />
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                    
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        <div className="bg-gray-800 rounded-xl p-6">
+                            <h3 className="text-xl font-bold text-white mb-4">Hoạt động 7 ngày qua</h3>
+                            <ResponsiveContainer width="100%" height={300}>
+                                <LineChart data={activityData}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
+                                    <XAxis dataKey="name" stroke="#9ca3af" />
+                                    <YAxis stroke="#9ca3af" />
+                                    <Tooltip 
+                                        contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }}
+                                        labelStyle={{ color: '#9ca3af' }}
+                                    />
+                                    <Line type="monotone" dataKey="devices" stroke="#8b5cf6" strokeWidth={2} dot={{ fill: '#8b5cf6' }} />
+                                </LineChart>
+                            </ResponsiveContainer>
+                        </div>
+                        
+                        <div className="bg-gray-800 rounded-xl p-6">
+                            <h3 className="text-xl font-bold text-white mb-4">Phân loại thiết bị</h3>
+                            <ResponsiveContainer width="100%" height={300}>
+                                <PieChart>
+                                    <Pie
+                                        data={deviceTypeData}
+                                        cx="50%"
+                                        cy="50%"
+                                        labelLine={false}
+                                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                                        outerRadius={80}
+                                        fill="#8884d8"
+                                        dataKey="value"
+                                    >
+                                        {deviceTypeData.map((entry, index) => (
+                                            <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                                        ))}
+                                    </Pie>
+                                    <Tooltip 
+                                        contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
+                        </div>
+                    </div>
+                    
+                    <div className="bg-gray-800 rounded-xl p-6">
+                        <h3 className="text-xl font-bold text-white mb-4">Hoạt động gần đây</h3>
+                        <div className="space-y-3">
+                            {[
+                                { action: 'Thêm mới', device: 'Laptop Dell XPS 13', time: '5 phút trước', icon: 'plus-circle', color: 'text-green-400' },
+                                { action: 'Cập nhật', device: 'PC-0123 thành "Hỏng"', time: '15 phút trước', icon: 'edit', color: 'text-yellow-400' },
+                                { action: 'Xóa', device: 'Printer HP LaserJet', time: '1 giờ trước', icon: 'trash-2', color: 'text-red-400' },
+                                { action: 'Báo cáo sự cố', device: 'Switch Cisco 2960', time: '2 giờ trước', icon: 'alert-circle', color: 'text-orange-400' },
+                                { action: 'Hoàn thành sửa chữa', device: 'Router Mikrotik', time: '3 giờ trước', icon: 'check-circle', color: 'text-blue-400' }
+                            ].map((activity, index) => (
+                                <div key={index} className="flex items-center justify-between py-3 px-4 hover:bg-gray-700 rounded-lg transition-colors">
+                                    <div className="flex items-center space-x-3">
+                                        <Icon name={activity.icon} className={activity.color} />
+                                        <div>
+                                            <p className="text-white">{activity.action}: <span className="font-semibold">{activity.device}</span></p>
+                                            <p className="text-gray-400 text-sm">{activity.time}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            );
+
+            // ============= PHẦN 6: CẬP NHẬT KHAI BÁO DEVICESPAGE COMPONENT =============
+            // Tìm khai báo DevicesPage (khoảng dòng 533) và cập nhật destructuring:
+            // Devices Page
+            const DevicesPage = ({ 
+                    devices, 
+                    deviceCategory,
+                    searchQuery, 
+                    setSearchQuery, 
+                    filterStatus, 
+                    setFilterStatus, 
+                    filteredDevices,
+                    filterDepartment,
+                    setFilterDepartment,
+                    filterType,
+                    setFilterType,
+                    departments,
+                    deviceTypes,
+                    handleAddDevice, 
+                    handleEditDevice, 
+                    handleDeleteDevice, 
+                    handleShowQR, 
+                    exportToExcel, 
+                    handleFileUpload,
+                    fileInputRef 
+             }) => (
+                <div className="p-6 space-y-6 fade-in">
+                    <div className="flex justify-between items-center mb-6">
+                        <h2 className="text-3xl font-bold text-white">Quản lý Thiết bị</h2>
+                        <div className="flex space-x-3">
+                            <button
+                                onClick={handleAddDevice}
+                                className="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+                            >
+                                <Icon name="plus" size={20} />
+                                <span>Thêm thiết bị</span>
+                            </button>
+                            <button
+                                onClick={exportToExcel}
+                                className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+                            >
+                                <Icon name="download" size={20} />
+                                <span>Xuất Excel</span>
+                            </button>
+                            <button
+                                onClick={() => fileInputRef.current?.click()}
+                                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+                            >
+                                <Icon name="upload" size={20} />
+                                <span>Nhập Excel</span>
+                            </button>
+                            <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept=".xlsx,.xls"
+                                onChange={handleFileUpload}
+                                className="hidden"
+                            />
+	                    </div>
+                    </div>
+                    
+                    <div className="bg-gray-800 rounded-xl p-6">
+                        <div className="flex flex-col md:flex-row md:items-center md:justify-between space-y-4 md:space-y-0 mb-6">
+                            <div className="flex items-center space-x-4">
+                                <div className="relative flex-1 md:w-80">
+                                    <Icon name="search" className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                                    <input
+                                        type="text"
+                                        placeholder="Tìm kiếm thiết bị..."
+                                        value={searchQuery}
+                                        // onChange={(e) => setSearchQuery(e.target.value)}
+                                        onChange={e => setSearchQuery(e.target.value)}
+                                        className="w-full pl-10 pr-4 py-2 bg-gray-700 text-white rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                    />
+                                </div>
+                            </div>
+                            
+                            <div className="flex items-center space-x-2">
+                                <span className="text-gray-400 text-sm">Lọc:</span>
+                                {/* Lọc theo trạng thái */}
+                                <select
+                                    value={filterStatus}
+                                    onChange={(e) => setFilterStatus(e.target.value)}
+                                    className="bg-gray-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                >
+                                    <option value="all">Tình trạng</option>
+                                    <option value="Đang sử dụng">Đang sử dụng</option>
+                                    <option value="Lưu kho">Lưu kho</option>
+                                    <option value="Hỏng">Hỏng</option>
+                                    <option value="Đã thanh lý">Đã thanh lý</option>
+                                </select>
+                                {/* Lọc theo phòng ban */}
+                                <select
+                                    value={filterDepartment}
+                                    onChange={(e) => setFilterDepartment(e.target.value)}
+                                    className="bg-gray-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                >
+                                    <option value="all">Phòng ban</option>
+                                    {departments.map(dept => (
+                                        <option key={dept} value={dept}>{dept}</option>
+                                    ))}
+                                </select>
+                                {/* Lọc theo loại thiết bị */}
+                                <select
+                                    value={filterType}
+                                    onChange={(e) => setFilterType(e.target.value)}
+                                    className="bg-gray-700 text-white px-4 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-violet-600"
+                                >
+                                    <option value="all">Loại thiết bị</option>
+                                    {deviceTypes.map(type => (
+                                        <option key={type} value={type}>{type}</option>
+                                    ))}
+                                </select>
+                                {/* Nút reset bộ lọc */}
+                                {(filterStatus !== 'all' || filterDepartment !== 'all' || filterType !== 'all' || searchQuery) && (
+                                    <button
+                                        onClick={() => {
+                                            setFilterStatus('all');
+                                            setFilterDepartment('all');
+                                            setFilterType('all');
+                                            setSearchQuery('');
+                                        }}
+                                        className="bg-gray-600 hover:bg-gray-500 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+                                    >
+                                        <Icon name="x" size={16} />
+                                        <span>Xóa lọc</span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                        
+                        <div className="overflow-x-auto scrollbar-thin">
+                            <table className="w-full">
+                                <thead>
+                                    <tr className="text-left text-gray-400 border-b border-gray-700">
+                                        <th className="pb-3 px-4">Tên thiết bị</th>
+                                        <th className="pb-3 px-4">Loại</th>
+                                        {deviceCategory === 'it' && (
+                                                <>
+                                                    <th className="pb-3 px-4">Serial</th>
+                                                    <th className="pb-3 px-4">Người dùng</th>
+                                                </>
+                                            )}
+                                        {deviceCategory === 'office' && (
+                                            <th className="pb-3 px-4">Mã TS/CCDC</th>
+                                        )}
+                                        
+                                        <th className="pb-3 px-4">Phòng ban</th>
+                                        <th className="pb-3 px-4">Trạng thái</th>
+                                        <th className="pb-3 px-4 text-center">Thao tác</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredDevices.map((device) => (
+                                        <tr key={device.id} className="border-b border-gray-700 hover:bg-gray-750 transition-colors">
+                                            <td className="py-4 px-4">
+                                                <div className="flex items-center space-x-3">
+                                                    {device.isOnline && deviceCategory === 'it' && (
+                                                        <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                                                    )}
+                                                    <span className="text-white font-medium">{device.name}</span>
+                                                </div>
+                                            </td>
+                                            
+                                            <td className="py-4 px-4 text-gray-300">{device.type}</td>
+                                            {deviceCategory === 'it' && (
+                                                <>
+                                                    <td className="py-4 px-4 text-gray-300">{device.serial}</td>
+                                                    <td className="py-4 px-4 text-gray-300">{device.user}</td>
+                                                </>
+                                            )}
+                                            {deviceCategory === 'office' && (
+                                                <td className="py-4 px-4 text-gray-300">{device.assetCode}</td>
+                                            )}
+                                            
+                                            <td className="py-4 px-4 text-gray-300">{device.department}</td>
+                                            <td className="py-4 px-4">
+                                                <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                                                    device.status === 'Đang sử dụng' ? 'bg-green-900 text-green-300' :
+                                                    device.status === 'Lưu kho' ? 'bg-blue-900 text-blue-300' :
+                                                    device.status === 'Hỏng' ? 'bg-red-900 text-red-300' :
+                                                    'bg-gray-700 text-gray-300'
+                                                }`}>
+                                                    {device.status}
+                                                </span>
+                                            </td>
+                                            <td className="py-4 px-4">
+                                                <div className="flex items-center justify-center space-x-2">
+                                                    {deviceCategory === 'it' && (
+                                                    <button
+                                                        onClick={() => handleShowQR(device)}
+                                                        className="text-blue-400 hover:text-blue-300 transition-colors"
+                                                        title="QR Code"
+                                                    >
+                                                        <Icon name="qr-code" size={18} />
+                                                    </button>
+                                                    )}
+                                                    <button
+                                                        onClick={() => handleEditDevice(device)}
+                                                        className="text-yellow-400 hover:text-yellow-300 transition-colors"
+                                                        title="Chỉnh sửa"
+                                                    >
+                                                        <Icon name="edit" size={18} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDeleteDevice(device)}
+                                                        className="text-red-400 hover:text-red-300 transition-colors"
+                                                        title="Xóa"
+                                                    >
+                                                        <Icon name="trash-2" size={18} />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            
+                            {filteredDevices.length === 0 && (
+                                <div className="text-center py-12">
+                                    <Icon name="inbox" size={48} className="text-gray-600 mx-auto mb-4" />
+                                    <p className="text-gray-400">Không tìm thấy thiết bị nào</p>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            );
+    
+
+        // Main App Component
+        const App = () => {
+            const [currentPage, setCurrentPage] = useState('dashboard');
+            const [sidebarOpen, setSidebarOpen] = useState(true);
+            const [deviceCategory, setDeviceCategory] = useState('office');
+            const [devices, setDevices] = useState([]);
+            const [incidents, setIncidents] = useState([]);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [selectedDevice, setSelectedDevice] = useState(null);
+            const [modalType, setModalType] = useState(null);
+            const [formData, setFormData] = useState({});
+            const [filterStatus, setFilterStatus] = useState('all');
+            const [loading, setLoading] = useState(false);
+            const fileInputRef = useRef(null);
+            const qrCanvasRef = useRef(null);
+            const [refreshKey, setRefreshKey] = useState(0);
+            const [reportTab, setReportTab] = useState('status');
+            const [qrCodeData, setQrCodeData] = useState('');
+            // ============= PHẦN 1: THÊM STATE MỚI =============
+            // Tìm dòng khai báo state (khoảng dòng 656-667) và thêm 2 state này:
+
+            const [filterDepartment, setFilterDepartment] = useState('all');
+            const [filterType, setFilterType] = useState('all');
+            
+
+            useEffect(() => {
+                // load devices and incidents from backend
+                const load = async () => {
+                setLoading(true);
+                try {
+                    const devs = await api.getDevices();
+                    // convert dates to Date objects if needed
+                    const normalized = devs.map(d => ({
+                    ...d,
+                    // Map snake_case sang camelCase
+                    assetCode: d.asset_code,
+                    warrantyPeriod: d.warranty_period,
+                    warrantyType: d.warranty_type,
+                    macAddress: d.mac_address,
+                    issueDate: d.issue_date ? new Date(d.issue_date) : null,
+                    isOnline: !!d.is_online
+                    // issueDate: d.issue_date ? new Date(d.issue_date) : (d.issueDate ? new Date(d.issueDate) : null),
+                    }));
+                    setDevices(normalized);
+                    const inc = await api.getIncidents();
+                    setIncidents(inc);
+                } catch (err) {
+                    console.error(err);
+                    alert('Lỗi khi tải dữ liệu từ server');
+                } finally {
+                    setLoading(false);
+                }
+                };
+                load();
+            }, []);
+
+            // ============= PHẦN 2: CẬP NHẬT LOGIC LỌC =============
+            // Thay thế hàm filteredDevices (khoảng dòng 701-721) bằng code này:
+            // Search filter
+            const filteredDevices = useMemo(() => {
+            let filtered = devices;
+            // Lọc theo category trước
+            filtered = filtered.filter(d => d.category === deviceCategory);
+            // Lọc theo tìm kiếm
+            if (searchQuery) {
+                const q = searchQuery.toLowerCase();
+                filtered = filtered.filter(d =>
+                (d.name || "").toLowerCase().includes(q) ||
+                (d.serial || "").toLowerCase().includes(q) ||
+                (d.assetCode || "").toLowerCase().includes(q) ||
+                (d.user || "").toLowerCase().includes(q)
+                );
+            }
+            // Lọc theo trạng thái
+            if (filterStatus !== 'all') {
+                filtered = filtered.filter(d => d.status === filterStatus);
+            }
+            // Lọc theo phòng ban
+            if (filterDepartment !== 'all') {
+                filtered = filtered.filter(d => d.department === filterDepartment);
+            }
+
+            // Lọc theo loại thiết bị
+            if (filterType !== 'all') {
+                filtered = filtered.filter(d => d.type === filterType);
+            }
+            return filtered;
+            }, [devices, searchQuery, filterStatus, filterDepartment, filterType, deviceCategory]);
+
+            // ============= PHẦN 3: LẤY DANH SÁCH PHÒNG BAN VÀ LOẠI THIẾT BỊ =============
+            // Thêm 2 useMemo này sau phần filteredDevices:
+
+            // Lấy danh sách phòng ban duy nhất
+            const departments = useMemo(() => {
+                const depts = [...new Set(devices.map(d => d.department).filter(Boolean))];
+                return depts.sort();
+            }, [devices]);
+
+            // Lấy danh sách loại thiết bị duy nhất
+            const deviceTypes = useMemo(() => {
+                const types = [...new Set(devices.map(d => d.type).filter(Boolean))];
+                return types.sort();
+            }, [devices]);
+
+            // Auto refresh dashboard
+                useEffect(() => {
+                if (currentPage === 'dashboard') {
+                    const interval = setInterval(() => {
+                        setRefreshKey(prev => prev + 1);
+                    }, 30000);
+                    return () => clearInterval(interval);
+                }
+            }, [currentPage]); 
+
+            // Keyboard shortcuts
+            useEffect(() => {
+                const handleKeyPress = (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+                        e.preventDefault();
+                        setSearchOpen(true);
+                    }
+                    if (e.key === 'Escape') {
+                        setSearchOpen(false);
+                        setModalType(null);
+                    }
+                };
+                window.addEventListener('keydown', handleKeyPress);
+                return () => window.removeEventListener('keydown', handleKeyPress);
+            }, []);
+
+            // Statistics calculations
+            const stats = useMemo(() => {
+                const online = devices.filter(d => d.isOnline).length;
+                const broken = devices.filter(d => d.status === 'Hỏng').length;
+                const expiringWarranty = devices.filter(d => {
+                    const months = parseInt(d.warrantyPeriod);
+                    const issueDate = new Date(d.issueDate);
+                    const warrantyEnd = new Date(issueDate);
+                    warrantyEnd.setMonth(warrantyEnd.getMonth() + months);
+                    const daysLeft = Math.floor((warrantyEnd - new Date()) / (1000 * 60 * 60 * 24));
+                    return daysLeft > 0 && daysLeft <= 30;
+                }).length;
+
+                return {
+                    total: devices.length,
+                    online,
+                    broken,
+                    expiringWarranty
+                };
+            }, [devices]);
+
+            // Chart data
+            const activityData = useMemo(() => {
+                const days = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+                return days.map((day, index) => ({
+                    name: day,
+                    devices: Math.floor(Math.random() * 5) + 1
+                }));
+            }, [refreshKey]);
+
+            const deviceTypeData = useMemo(() => {
+                const types = {};
+                devices.forEach(d => {
+                    types[d.type] = (types[d.type] || 0) + 1;
+                });
+                return Object.entries(types).map(([type, count]) => ({
+                    name: type,
+                    value: count
+                }));
+            }, [devices]);
+
+            const COLORS = ['#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#6366f1'];
+
+            // Handle device actions
+            const handleAddDevice = () => {
+                setFormData({});
+                setModalType('add');
+            };
+
+            const handleEditDevice = (device) => {
+                // Chuyển đổi từ snake_case sang camelCase trước khi đưa vào form
+                setFormData({...device,
+                    assetCode: device.assetCode || device.asset_code || '',
+                    warrantyPeriod: device.warrantyPeriod || device.warranty_period || '',
+                    warrantyType: device.warrantyType || device.warranty_type || '',
+                    macAddress: device.macAddress || device.mac_address || '',
+                    issueDate: device.issueDate || device.issue_date,
+                    isOnline: device.isOnline !== undefined ? device.isOnline : device.is_online
+                });
+                
+                setModalType('edit');
+            };
+
+            const handleDeleteDevice = (device) => {
+                setSelectedDevice(device);
+                setModalType('delete');
+            };
+
+            // Save device (create or update) using API
+            const handleSaveDevice = async () => {
+                console.log('📤 Đang gửi:', formData); // Thêm dòng này để debug
+                setLoading(true);
+                try {
+                    const dataToSend = {
+                    ...formData,
+                    category: deviceCategory  // ← THÊM DÒNG NÀY
+                    };
+                    if (modalType === 'add') {
+                        const created = await api.createDevice(dataToSend);
+                        console.log('✅ Response từ API:', created); // Thêm dòng này để debug
+                        setDevices(prev => [ { ...created, issueDate: created.issue_date ? new Date(created.issue_date) : null, isOnline: !!created.is_online }, ...prev ]);
+                    } else if (modalType === 'edit') {
+                        const updated = await api.updateDevice(dataToSend.id, dataToSend);
+                        console.log('✅ Response từ API:', updated); // Thêm dòng này để debug
+
+                        // Kiểm tra response có đủ field không
+                        console.log('Kiểm tra 4 trường:', {
+                            assetCode: updated.asset_code,
+                            warrantyPeriod: updated.warranty_period,
+                            warrantyType: updated.warranty_type,
+                            macAddress: updated.mac_address
+                        });
+
+                    setDevices(prev => prev.map(d => (d.id === updated.id ? { ...updated, 
+                        // Map snake_case từ DB về camelCase
+                        issueDate: updated.issue_date ? new Date(updated.issue_date) : null,
+                        assetCode: updated.asset_code,
+                        warrantyPeriod: updated.warranty_period,
+                        warrantyType: updated.warranty_type,
+                        macAddress: updated.mac_address, 
+                        isOnline: !!updated.is_online } 
+                    : d))
+                    );
+                }
+                setModalType(null);
+                setFormData({});
+                } catch (err) {
+                console.error(err);
+                alert('Lỗi khi lưu thiết bị');
+                } finally {
+                setLoading(false);
+                }
+            };
+
+            const confirmDelete = async () => {
+                if (!selectedDevice) return;
+                setLoading(true);
+                try {
+                await api.deleteDevice(selectedDevice.id);
+                setDevices(prev => prev.filter(d => d.id !== selectedDevice.id));
+                setModalType(null);
+                setSelectedDevice(null);
+                } catch (err) {
+                console.error(err);
+                alert('Lỗi khi xóa thiết bị');
+                } finally {
+                setLoading(false);
+                }
+            };
+
+            /* const handleShowQR = (device) => {
+                setQrCodeData(device.qrCodeValue);
+                setModalType('qr');
+                setTimeout(() => {
+                    if (qrCanvasRef.current) {
+                        QRCode.toCanvas(qrCanvasRef.current, device.qrCodeValue, {
+                            width: 256,
+                            margin: 2,
+                            color: {
+                                dark: '#1f2937',
+                                light: '#ffffff'
+                            }
+                        });
+                    }
+                }, 100);
+            }; */
+                const handleShowQR = (device) => {
+                    // Lấy dữ liệu dùng để tạo QR (ưu tiên qrCodeValue, sau đó assetCode, serial, name)
+                    // const qrText = device?.qrCodeValue || device?.assetCode || device?.serial || device?.name || "";
+                    // Gộp nhiều thông tin lại thành 1 chuỗi
+                    const qrText = `
+                    Tên thiết bị: ${device?.name || 'N/A'}
+                    Mã TS/CCDC: ${device?.assetCode || 'N/A'}
+                    Số serial: ${device?.serial || 'N/A'}
+                    Cán bộ sử dụng: ${device?.user || 'N/A'}
+                    Đơn vị quản lý: ${device?.department || 'N/A'}
+                    `.trim();
+
+                    if (!qrText.trim()) {
+                        console.error("Không có dữ liệu để tạo QR Code!");
+                        alert("Thiết bị này chưa có thông tin để tạo QR code.");
+                        return;
+                    }
+
+                    // Lưu dữ liệu QR và mở modal
+                    setQrCodeData(qrText);
+                    setModalType('qr');
+
+                    // Tạo QR sau khi modal mở
+                    setTimeout(() => {
+                        if (qrCanvasRef.current) {
+                        QRCode.toCanvas(qrCanvasRef.current, qrText, {
+                            width: 256,
+                            margin: 2,
+                            color: {
+                            dark: '#1f2937',
+                            light: '#ffffff'
+                            }
+                        }, (err) => {
+                            if (err) console.error("Lỗi tạo QR:", err);
+                        });
+                        }
+                    }, 100);
+                };
+                // hàm tải xuống ảnh QR
+                const handleDownloadQR = () => {
+                    if (!qrCanvasRef.current) {
+                        alert("Không có mã QR để tải xuống.");
+                        return;
+                    }
+                    const canvas = qrCanvasRef.current;
+                    const dataUrl = canvas.toDataURL('image/png');
+
+                    // Đặt tên file theo mã TS hoặc tên thiết bị
+                    // const filename = `${selectedDevice?.assetCode || selectedDevice?.name || 'QR_Code'}.png`;
+                    // Ưu tiên lấy tên từ qrCodeData (nếu có), sau đó lấy từ selectedDevice
+                    const filenameBase =
+                        (selectedDevice?.assetCode ||
+                        selectedDevice?.name ||
+                        qrCodeData?.split("\n")[0]?.replace("Tên thiết bị: ", "") ||
+                        "QR_Code")
+                        .replace(/[^\w\-]+/g, "_")  // loại bỏ ký tự đặc biệt
+                        .trim();
+
+                    const link = document.createElement('a');
+                    link.href = dataUrl;
+                    link.download = `${filenameBase}.png`;
+                    link.click();
+                    
+                };
+
+
+            // Excel export
+            const exportToExcel = () => {
+                const ws = XLSX.utils.json_to_sheet(devices.map(d => ({
+                    'Tên thiết bị': d.name,
+                    'Loại thiết bị': d.type,
+                    'Số serial': d.serial,
+                    'Mã TS/CCDC': d.assetCode,
+                    'Ngày cấp': d.issueDate?.toLocaleDateString('vi-VN'),
+                    'Cán bộ sử dụng': d.user,
+                    'Đơn vị quản lý': d.department,
+                    'Nguồn cấp': d.source,
+                    'Công ty cấp': d.supplier,
+                    'Hãng sản xuất': d.manufacturer,
+                    'Thời hạn bảo hành': d.warrantyPeriod,
+                    'Hình thức bảo hành': d.warrantyType,
+                    'Tình trạng': d.status,
+                    'Hostname': d.hostname,
+                    'MAC Address': d.macAddress,
+                    'Ghi chú': d.notes
+                })));
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, "Thiết bị");
+                XLSX.writeFile(wb, "danh-sach-thiet-bi.xlsx");
+            };
+
+            // Excel import
+
+            // Hàm convert Excel date serial number sang Date object
+            const excelDateToJSDate = (excelDate) => {
+                // Nếu đã là Date object hoặc string ISO
+                if (excelDate instanceof Date) return excelDate;
+                if (typeof excelDate === 'string') {
+                    // Thử parse các format phổ biến
+                    // Format: DD/MM/YYYY
+                    const parts = excelDate.split('/');
+                    if (parts.length === 3) {
+                        const day = parseInt(parts[0]);
+                        const month = parseInt(parts[1]) - 1; // Month is 0-indexed
+                        const year = parseInt(parts[2]);
+                        // Tạo date ở múi giờ local, set giờ là 12:00 để tránh vấn đề ranh giới ngày
+                        return new Date(year, month, day, 12, 0, 0);
+                    }
+                    // Nếu là ISO string
+                    const isoDate = new Date(excelDate);
+                    if (!isNaN(isoDate.getTime())) return isoDate;
+                }
+                
+                // Nếu là Excel serial number
+                if (typeof excelDate === 'number') {
+                    // Excel epoch bắt đầu từ 1900-01-01
+                    // Nhưng Excel có bug: tính 1900 là năm nhuận (sai)
+                    const excelEpoch = new Date(1899, 11, 30); // Dec 30, 1899
+                    const msPerDay = 86400000;
+                    // Tạo date object ở múi giờ local
+                    // const jsDate = new Date(excelEpoch.getTime() + excelDate * 86400000);
+                    const jsDate = new Date(excelEpoch.getTime() + excelDate * msPerDay);
+                    
+                    // Lấy các thành phần ngày ở múi giờ local
+                    const year = jsDate.getFullYear();
+                    const month = jsDate.getMonth();
+                    const day = jsDate.getDate();
+
+                    // Tạo lại date object với giờ 12:00 để tránh vấn đề múi giờ
+                    return new Date(year, month, day, 12, 0, 0);
+                    return jsDate;
+                }
+                
+                return null;
+            };
+
+            const handleFileUpload = (e) => {
+                // console.log('Tên các cột trong Excel:', Object.keys(data[0]));
+                const file = e.target.files[0];
+                if (!file) return;
+                setLoading(true);
+                const reader = new FileReader();
+                reader.onload = async (evt) => {
+                try {
+                    const bstr = evt.target.result;
+                    const wb = XLSX.read(bstr, { type: 'binary',
+                        cellDates: true, // ← QUAN TRỌNG: bảo XLSX tự động convert date
+                        dateNF: 'dd/mm/yyyy' // Format ngày
+                     });
+                    const ws = wb.Sheets[wb.SheetNames[0]];
+                    const rawData = XLSX.utils.sheet_to_json(ws, {
+                        raw: false, // Convert tất cả sang string trước
+                        dateNF: 'dd/mm/yyyy'
+                    });
+                    // const data = XLSX.utils.sheet_to_json(ws);
+
+                    // FIX: Chuẩn hóa tên cột - xóa khoảng trắng thừa
+                    const data = rawData.map(row => {
+                        const cleanRow = {};
+                        Object.keys(row).forEach(key => {
+                            // Loại bỏ khoảng trắng đầu/cuối và khoảng trắng thừa giữa các từ
+                            const cleanKey = key.trim().replace(/\s+/g, ' ');
+                            cleanRow[cleanKey] = row[key];
+                        });
+                        return cleanRow;
+                    });
+                    
+                    console.log('Sample row:', data[0]);
+
+                    console.log('Tên cột sau khi chuẩn hóa:', Object.keys(data[0]));
+                    // Map dữ liệu với tên cột chính xác từ Excel của bạn
+                    // const newDevices = data.map((row, index) => {
+                    const newDevices = data.map((row) => {
+                        // Xử lý ngày cấp
+                        let issueDate = null;
+                        const dateValue = row['Ngày cấp'];
+
+                        if (dateValue) {
+                        console.log('Raw date value:', dateValue, 'Type:', typeof dateValue);
+                        issueDate = excelDateToJSDate(dateValue);
+                        console.log('Converted date:', issueDate);
+                        }
+                        // Bỏ qua hàng tiêu đề phụ hoặc hàng trống
+                        if (!row['Tên thiết bị'] || row['Tên thiết bị'].toString().toLowerCase().includes('máy trạm')) {
+                            // Kiểm tra nếu là dòng dữ liệu thật
+                        }
+                    // do not include id to let API generate
+                    /* name: row['Tên thiết bị'] || row['Name'] || '',
+                    type: row['Loại thiết bị'] || row['Type'] || '',
+                    serial: row['Số serial'] || row['Serial'] || '',
+                    assetCode: row['Mã TS/CCDC'] || row['AssetCode'] || '',
+                    issueDate: row['Ngày cấp'] ? new Date(row['Ngày cấp']) : null,
+                    user: row['Cán bộ sử dụng'] || row['User'] || '',
+                    department: row['Đơn vị quản lý'] || row['Department'] || '',
+                    source: row['Nguồn cấp'] || '',
+                    supplier: row['Công ty cấp'] || '',
+                    manufacturer: row['Hãng sản xuất'] || '',
+                    warrantyPeriod: row['Thời hạn bảo hành'] || '',
+                    warrantyType: row['Hình thức bảo hành'] || '',
+                    status: row['Tình trạng'] || 'Đang sử dụng',
+                    isOnline: (row['Tình trạng'] || '').toLowerCase() === 'đang sử dụng'
+                    })); */
+                    return {
+                        name: row['Tên thiết bị'] || '',
+                        type: row['Loại thiết bị'] || '',
+                        serial: row['Số serial'] || '',
+                        assetCode: row['Mã TS, CCDC'] || row['Mã TS CCDC'] || '',
+                        // issueDate: row['Ngày cấp'] ? new Date(row['Ngày cấp']) : null,
+                        issueDate: issueDate, // Sử dụng date đã convert
+                        user: row['Cán bộ sử dụng'] || '',
+                        department: row['Đơn vị quản lý'] || '',
+                        source: row['Nguồn cấp'] || '',
+                        supplier: row['Công ty cấp'] || '',
+                        manufacturer: row['Hãng sản xuất'] || '',
+                        warrantyPeriod: row['Thời hạn bảo hành'] || '',
+                        warrantyType: row['Hình thức bảo hành'] || '',
+                        status: row['Tình trạng'] || 'Đang sử dụng',
+                        hostname: row['Hostname'] || '',
+                        macAddress: row['MAC Address'] || '',
+                        notes: row['Ghi chú'] || '',
+                        isOnline: (row['Tình trạng'] || '').toString().toLowerCase().includes('đang sử dụng')
+                        };
+                    // }).filter(device => device.name); // Loại bỏ dòng trống
+                    }).filter(device => device.name && device.name.trim() !== '');
+
+                    console.log('Số thiết bị sẽ nhập:', newDevices.length);
+                    console.log('Thiết bị đầu tiên:', newDevices[0]);
+
+                    if (newDevices.length === 0) {
+                        alert('Không tìm thấy dữ liệu thiết bị hợp lệ trong file Excel');
+                        setLoading(false);
+                        return;
+                    }
+                    // Gửi lên server
+                    const result = await api.bulkDevices(newDevices);
+                    // refresh device list
+                    const devs = await api.getDevices();
+                    setDevices(devs.map(d => ({ ...d, issueDate: d.issue_date ? new Date(d.issue_date) : null, isOnline: !!d.is_online })));
+                    alert(`Đã nhập thành công ${newDevices.length} thiết bị`);
+                } catch (err) {
+                    console.error(err);
+                    alert('Lỗi khi đọc file Excel hoặc gửi lên server');
+                } finally {
+                    setLoading(false);
+                }
+                };
+                reader.readAsBinaryString(file);
+                e.target.value = '';
+            };
+                  
+            // Reports Page
+            const ReportsPage = () => {
+                const statusReport = useMemo(() => {
+                    const report = {};
+                    devices.forEach(d => {
+                        report[d.status] = (report[d.status] || 0) + 1;
+                    });
+                    return Object.entries(report).map(([status, count]) => ({
+                        status,
+                        count,
+                        percentage: ((count / devices.length) * 100).toFixed(1)
+                    }));
+                }, [devices]);
+
+                const departmentReport = useMemo(() => {
+                    const report = {};
+                    devices.forEach(d => {
+                        if (d.department) {
+                            report[d.department] = (report[d.department] || 0) + 1;
+                        }
+                    });
+                    return Object.entries(report)
+                        .map(([dept, count]) => ({ dept, count }))
+                        .sort((a, b) => b.count - a.count);
+                }, [devices]);
+
+                // BÁO CÁO THEO LOẠI THIẾT BỊ - MỚI
+                const typeReport = useMemo(() => {
+                    const report = {};
+                    devices.forEach(d => {
+                        if (d.type) {
+                            report[d.type] = (report[d.type] || 0) + 1;
+                        }
+                    });
+                    return Object.entries(report)
+                        .map(([type, count]) => ({ 
+                            type, 
+                            count,
+                            percentage: ((count / devices.length) * 100).toFixed(1)
+                        }))
+                        .sort((a, b) => b.count - a.count);
+                }, [devices]);
+
+                const warrantyReport = useMemo(() => {
+                    return devices
+                        .filter(d => d.issueDate && d.warrantyPeriod) // Chỉ lấy thiết bị có đủ thông tin
+                        .map(d => {
+                            const months = parseInt(d.warrantyPeriod) || 0;
+                            const issueDate = new Date(d.issueDate);
+                            const warrantyEnd = new Date(issueDate);
+                            warrantyEnd.setMonth(warrantyEnd.getMonth() + months);
+                            const daysLeft = Math.floor((warrantyEnd - new Date()) / (1000 * 60 * 60 * 24));
+                            
+                            return {
+                                ...d,
+                                warrantyEnd,
+                                daysLeft,
+                                expired: daysLeft < 0
+                            };
+                        })
+                        .sort((a, b) => a.daysLeft - b.daysLeft);
+                }, [devices]);
+
+                return (
+                    <div className="p-6 space-y-6 fade-in">
+                        <h2 className="text-3xl font-bold text-white mb-6">Báo cáo</h2>
+                        
+                        <div className="bg-gray-800 rounded-xl p-6">
+                            <div className="flex space-x-4 border-b border-gray-700 mb-6">
+                                {[
+                                    { id: 'status', name: 'Theo tình trạng' },
+                                    { id: 'department', name: 'Theo phòng ban' },
+                                    { id: 'type', name: 'Theo loại thiết bị' },
+                                    { id: 'warranty', name: 'Bảo hành' }
+                                ].map(tab => (
+                                    <button
+                                        key={tab.id}
+                                        onClick={() => setReportTab(tab.id)}
+                                        className={`px-4 py-2 font-medium transition-colors ${
+                                            reportTab === tab.id
+                                                ? 'text-violet-400 border-b-2 border-violet-400'
+                                                : 'text-gray-400 hover:text-gray-300'
+                                        }`}
+                                    >
+                                        {tab.name}
+                                    </button>
+                                ))}
+                            </div>
+                            
+                            {reportTab === 'status' && (
+                                <div className="space-y-4">
+                                    <h3 className="text-xl font-bold text-white mb-4">Báo cáo theo tình trạng</h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {statusReport.map((item, index) => (
+                                            <div key={index} className="bg-gray-700 rounded-lg p-4">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <span className="text-white font-medium">{item.status}</span>
+                                                    <span className="text-violet-400 font-bold">{item.count}</span>
+                                                </div>
+                                                <div className="w-full bg-gray-600 rounded-full h-2">
+                                                    <div
+                                                        className="bg-violet-600 h-2 rounded-full transition-all"
+                                                        style={{ width: `${item.percentage}%` }}
+                                                    ></div>
+                                                </div>
+                                                <span className="text-gray-400 text-sm mt-1">{item.percentage}%</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                            
+                            {reportTab === 'department' && (
+                                <div className="space-y-4">
+                                    <h3 className="text-xl font-bold text-white mb-4">Báo cáo theo phòng ban</h3>
+                                    <div className="overflow-x-auto scrollbar-thin">
+                                        <table className="w-full">
+                                            <thead>
+                                                <tr className="text-left text-gray-400 border-b border-gray-700">
+                                                    <th className="pb-3 px-4">Phòng ban</th>
+                                                    <th className="pb-3 px-4 text-right">Số lượng</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {departmentReport.map((item, index) => (
+                                                    <tr key={index} className="border-b border-gray-700">
+                                                        <td className="py-3 px-4 text-white">{item.dept}</td>
+                                                        <td className="py-3 px-4 text-violet-400 font-bold text-right">{item.count}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            )}
+
+                            {reportTab === 'type' && (
+                                <div className="space-y-4">
+                                    <h3 className="text-xl font-bold text-white mb-4">Báo cáo theo loại thiết bị</h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {typeReport.map((item, index) => (
+                                            <div key={index} className="bg-gray-700 rounded-lg p-4">
+                                                <div className="flex justify-between items-center mb-2">
+                                                    <span className="text-white font-medium">{item.type}</span>
+                                                    <span className="text-violet-400 font-bold">{item.count}</span>
+                                                </div>
+                                                <div className="w-full bg-gray-600 rounded-full h-2">
+                                                    <div
+                                                        className="bg-blue-600 h-2 rounded-full transition-all"
+                                                        style={{ width: `${item.percentage}%` }}
+                                                    ></div>
+                                                </div>
+                                                <span className="text-gray-400 text-sm mt-1">{item.percentage}%</span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    {typeReport.length === 0 && (
+                                        <div className="text-center py-12">
+                                            <p className="text-gray-400">Không có dữ liệu loại thiết bị</p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                            
+                            {reportTab === 'warranty' && (
+                                <div className="space-y-4">
+                                    <h3 className="text-xl font-bold text-white mb-4">Báo cáo bảo hành</h3>
+                                    <div className="overflow-x-auto scrollbar-thin">
+                                        <table className="w-full">
+                                            <thead>
+                                                <tr className="text-left text-gray-400 border-b border-gray-700">
+                                                    <th className="pb-3 px-4">Tên thiết bị</th>
+                                                    <th className="pb-3 px-4">Ngày cấp</th>
+                                                    <th className="pb-3 px-4">Hết hạn BH</th>
+                                                    <th className="pb-3 px-4">Còn lại</th>
+                                                    <th className="pb-3 px-4">Trạng thái</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {warrantyReport.slice(0, 50).map((item, index) => (
+                                                    <tr key={index} className="border-b border-gray-700">
+                                                        <td className="py-3 px-4 text-white">{item.name}</td>
+                                                        <td className="py-3 px-4 text-gray-300">
+                                                            {item.issueDate ? new Date(item.issueDate).toLocaleDateString('vi-VN') : 'N/A'}
+                                                        </td>
+                                                        <td className="py-3 px-4 text-gray-300">
+                                                            {item.warrantyEnd.toLocaleDateString('vi-VN')}
+                                                        </td>
+                                                        <td className="py-3 px-4 text-gray-300">
+                                                            {item.expired ? 'Đã hết hạn' : `${item.daysLeft} ngày`}
+                                                        </td>
+                                                        <td className="py-3 px-4">
+                                                            <span className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                                                                item.expired ? 'bg-red-900 text-red-300' :
+                                                                item.daysLeft <= 30 ? 'bg-yellow-900 text-yellow-300' :
+                                                                'bg-green-900 text-green-300'
+                                                            }`}>
+                                                                {item.expired ? 'Hết hạn' : item.daysLeft <= 30 ? 'Sắp hết' : 'Còn hạn'}
+                                                            </span>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                    {warrantyReport.length === 0 && (
+                                        <div className="text-center py-12">
+                                            <p className="text-gray-400">Không có thiết bị nào có thông tin bảo hành</p>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            };
+
+            
+
+            const DeleteModal = () => {
+                if (modalType !== 'delete') return null;
+
+                return (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                        <div className="bg-gray-800 rounded-xl p-6 w-full max-w-md">
+                            <div className="flex items-center space-x-3 mb-4">
+                                <div className="bg-red-600 p-3 rounded-lg">
+                                    <Icon name="alert-triangle" size={24} className="text-white" />
+                                </div>
+                                <h3 className="text-xl font-bold text-white">Xác nhận xóa</h3>
+                            </div>
+                            
+                            <p className="text-gray-300 mb-6">
+                                Bạn có chắc chắn muốn xóa thiết bị <span className="font-bold text-white">{selectedDevice?.name}</span>? 
+                                Hành động này không thể hoàn tác.
+                            </p>
+                            
+                            <div className="flex justify-end space-x-3">
+                                <button
+                                    onClick={() => setModalType(null)}
+                                    className="px-6 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors"
+                                >
+                                    Hủy
+                                </button>
+                                <button
+                                    onClick={confirmDelete}
+                                    className="px-6 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                                >
+                                    Xóa
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
+
+            const QRModal = () => {
+                if (modalType !== 'qr') return null;
+
+                return (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+                        <div className="bg-gray-800 rounded-xl p-6 w-full max-w-md">
+                            <div className="flex justify-between items-center mb-6">
+                                <h3 className="text-2xl font-bold text-white">QR Code</h3>
+                                <button
+                                    onClick={() => setModalType(null)}
+                                    className="text-gray-400 hover:text-white transition-colors"
+                                >
+                                    <Icon name="x" size={24} />
+                                </button>
+                            </div>
+                            
+                            <div className="flex justify-center mb-6">
+                                <canvas ref={qrCanvasRef} className="bg-white p-4 rounded-lg"></canvas>
+                            </div>
+                            
+                            
+                            <button
+                                onClick={handleDownloadQR}
+                                className="mt-4 w-full bg-violet-600 hover:bg-violet-700 text-white py-2 px-4 rounded-lg flex items-center justify-center gap-2"
+                                >
+                                <Icon name="download" size={20} />
+                                <i className="fa-solid fa-download"></i> Tải xuống
+                            </button>
+                        </div>
+                    </div>
+                );
+            };
+
+            // Main Render
+            return (
+                <div className="flex h-screen bg-gray-900 overflow-hidden">
+                    <Sidebar 
+                        currentPage={currentPage}
+                        setCurrentPage={setCurrentPage}
+                        deviceCategory={deviceCategory}
+                        setDeviceCategory={setDeviceCategory}
+                        sidebarOpen={sidebarOpen}
+                        setSidebarOpen={setSidebarOpen}
+                    />
+                    <div className="flex-1 overflow-y-auto scrollbar-thin">
+                        {currentPage === 'dashboard' && 
+                            <DashboardPage 
+                            stats={stats}
+                            activityData={activityData}
+                            deviceTypeData={deviceTypeData}
+                            COLORS={COLORS}
+                            refreshKey={refreshKey}
+                            />}
+                        // ============= PHẦN 5: CẬP NHẬT PROPS CỦA DEVICESPAGE =============
+                        // Tìm nơi gọi DevicesPage (khoảng dòng 858-872) và thêm props mới:
+                        {currentPage === 'devices' && 
+                            <DevicesPage 
+                                devices={devices}
+                                deviceCategory={deviceCategory}
+                                searchQuery={searchQuery}
+                                setSearchQuery={setSearchQuery}
+                                filterStatus={filterStatus}
+                                setFilterStatus={setFilterStatus}
+                                filterDepartment={filterDepartment}
+                                setFilterDepartment={setFilterDepartment}
+                                filterType={filterType}
+                                setFilterType={setFilterType}
+                                departments={departments}
+                                deviceTypes={deviceTypes}
+                                filteredDevices={filteredDevices}
+                                handleAddDevice={handleAddDevice}
+                                handleEditDevice={handleEditDevice}
+                                handleDeleteDevice={handleDeleteDevice}
+                                handleShowQR={handleShowQR}
+                                exportToExcel={exportToExcel}
+                                handleFileUpload={handleFileUpload}
+                                fileInputRef={fileInputRef}
+                        />}
+                        {currentPage === 'reports' && <ReportsPage />}
+                    </div>
+                    {/* Thêm modal cho văn phòng */}
+                    {deviceCategory === 'office' ? (
+                        <OfficeDeviceModal 
+                            modalType={modalType}
+                            formData={formData}
+                            setFormData={setFormData}
+                            onSave={handleSaveDevice}
+                            onClose={() => setModalType(null)}
+                        />
+                    ) : (
+                        <DeviceModal 
+                            modalType={modalType}
+                            formData={formData}
+                            setFormData={setFormData}
+                            onSave={handleSaveDevice}  // ← Thêm
+                            onClose={() => setModalType(null)}  // ← Thêm
+                        />
+                    )}
+                    <DeleteModal />
+                    <QRModal />
+                    
+                    {loading && (
+                        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                            <div className="bg-gray-800 rounded-xl p-6">
+                                <div className="flex items-center space-x-3">
+                                    <div className="animate-spin">
+                                        <Icon name="loader" size={24} className="text-violet-400" />
+                                    </div>
+                                    <span className="text-white">Đang xử lý...</span>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+             return (
+                <div className="flex h-screen bg-gray-900 overflow-hidden">
+                {/* Sidebar component code from original file - keep it */}
+                {/* Main content */}
+                    <div className="flex-1 overflow-y-auto scrollbar-thin">
+                    {/* you can reuse original page components; for demonstration we'll show devices page */}
+                    {/* To keep this message compact, assume you reuse the original full JSX but with the new functions */}
+                    <div className="p-6 text-white">Ứng dụng đã kết nối backend. Vui lòng dùng frontend gốc (index.html) đã chỉnh sửa để hiển thị UI chi tiết.</div>
+                </div>
+                {/* modals etc. */}
+                {loading && (
+                    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                        <div className="bg-gray-800 rounded-xl p-6"><span>Đang xử lý...</span></div>
+                    </div>
+                )}
+                </div>
+            ); 
+            // return <DeviceModal formData={formData} setFormData={setFormData} />;
+            
+            
+        };
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>

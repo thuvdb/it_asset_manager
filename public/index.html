@@ -28,6 +28,8 @@
     <script src="./libs/babel.min.js"></script>
     <!-- XLSX for Excel import (1 copy) -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+     <!-- ========== PHẦN 5: THÊM THƯ VIỆN HTML2PDF ========== -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <!-- QRCode generator -->
     <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
     <!-- Recharts (UMD) - PHẢI load trước Babel và trước code React của bạn -->
@@ -529,14 +531,15 @@
                 );
             };  
 
-        // Dashboard Page
-            const DashboardPage = ({ stats, activityData, deviceTypeData, COLORS, refreshKey }) => (
+            // Dashboard Page
+            const DashboardPage = ({ stats, activityData, deviceTypeData, statusChartData, COLORS, STATUS_COLORS, refreshKey }) => (
+            /* const DashboardPage = ({ stats, activityData, deviceTypeData, COLORS, refreshKey }) => ( */
                 <div className="p-6 space-y-6 fade-in">
                     /* <div className="flex justify-between items-center mb-6">
                         <h2 className="text-3xl font-bold text-white">Dashboard</h2>
                         <div className="flex items-center space-x-2 text-gray-400">
                             <Icon name="refresh-cw" size={16} className={refreshKey % 2 === 0 ? '' : 'animate-pulse-slow'} />
-                            <span className="text-sm">Tự động làm mới sau 35s</span>
+                            <span className="text-sm">Tự động làm mới sau 30s</span>
                         </div>
                     </div> */
                     
@@ -562,33 +565,18 @@
                     </div>
                     
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="bg-gray-800 rounded-xl p-6">
-                            <h3 className="text-xl font-bold text-white mb-4">Hoạt động 7 ngày qua</h3>
-                            <ResponsiveContainer width="100%" height={300}>
-                                <LineChart data={activityData}>
-                                    <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                                    <XAxis dataKey="name" stroke="#9ca3af" />
-                                    <YAxis stroke="#9ca3af" />
-                                    <Tooltip 
-                                        contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }}
-                                        labelStyle={{ color: '#9ca3af' }}
-                                    />
-                                    <Line type="monotone" dataKey="devices" stroke="#8b5cf6" strokeWidth={2} dot={{ fill: '#8b5cf6' }} />
-                                </LineChart>
-                            </ResponsiveContainer>
-                        </div>
-                        
+                        {/* Biểu đồ Phân loại thiết bị */}
                         <div className="bg-gray-800 rounded-xl p-6">
                             <h3 className="text-xl font-bold text-white mb-4">Phân loại thiết bị</h3>
-                            <ResponsiveContainer width="100%" height={300}>
+                            <ResponsiveContainer width="100%" height={280}>
                                 <PieChart>
                                     <Pie
                                         data={deviceTypeData}
                                         cx="50%"
-                                        cy="50%"
+                                        cy="45%"
                                         labelLine={false}
-                                        label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
-                                        outerRadius={80}
+                                        label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+                                        outerRadius={90}
                                         fill="#8884d8"
                                         dataKey="value"
                                     >
@@ -601,9 +589,64 @@
                                     />
                                 </PieChart>
                             </ResponsiveContainer>
+                            
+                            {/* Chú thích custom */}
+                            <div className="grid grid-cols-2 gap-2 mt-4">
+                                {deviceTypeData.map((item, index) => (
+                                    <div key={index} className="flex items-center space-x-2">
+                                        <div 
+                                            className="w-3 h-3 rounded-full" 
+                                            style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                                        ></div>
+                                        <span className="text-gray-300 text-sm">
+                                            {item.name}: {item.value}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Biểu đồ Phân loại theo tình trạng */}
+                        <div className="bg-gray-800 rounded-xl p-6">
+                            <h3 className="text-xl font-bold text-white mb-4">Phân loại theo tình trạng</h3>
+                            <ResponsiveContainer width="100%" height={280}>
+                                <PieChart>
+                                    <Pie
+                                        data={statusChartData}
+                                        cx="50%"
+                                        cy="45%"
+                                        labelLine={false}
+                                        label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+                                        outerRadius={90}
+                                        fill="#8884d8"
+                                        dataKey="value"
+                                    >
+                                        {statusChartData.map((entry, index) => (
+                                            <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || COLORS[index % COLORS.length]} />
+                                        ))}
+                                    </Pie>
+                                    <Tooltip 
+                                        contentStyle={{ backgroundColor: '#1f2937', border: 'none', borderRadius: '8px' }}
+                                    />
+                                </PieChart>
+                            </ResponsiveContainer>
+                            
+                            {/* Chú thích custom */}
+                            <div className="grid grid-cols-2 gap-2 mt-4">
+                                {statusChartData.map((item, index) => (
+                                    <div key={index} className="flex items-center space-x-2">
+                                        <div 
+                                            className="w-3 h-3 rounded-full" 
+                                            style={{ backgroundColor: STATUS_COLORS[item.name] || COLORS[index % COLORS.length] }}
+                                        ></div>
+                                        <span className="text-gray-300 text-sm">
+                                            {item.name}: {item.value}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
                     </div>
-                    
                     <div className="bg-gray-800 rounded-xl p-6">
                         <h3 className="text-xl font-bold text-white mb-4">Hoạt động gần đây</h3>
                         <div className="space-y-3">
@@ -628,7 +671,7 @@
                     </div>
                 </div>
             );
-
+             
             // ============= PHẦN 6: CẬP NHẬT KHAI BÁO DEVICESPAGE COMPONENT =============
             // Tìm khai báo DevicesPage (khoảng dòng 533) và cập nhật destructuring:
             // Devices Page
@@ -875,6 +918,9 @@
             const qrCanvasRef = useRef(null);
             const [refreshKey, setRefreshKey] = useState(0);
             const [reportTab, setReportTab] = useState('status');
+            
+            const [selectedReport, setSelectedReport] = useState(null); // 'warranty', 'inventory', 'liquidation', 'repair'
+            const [reportData, setReportData] = useState(null);
             const [qrCodeData, setQrCodeData] = useState('');
             // ============= PHẦN 1: THÊM STATE MỚI =============
             // Tìm dòng khai báo state (khoảng dòng 656-667) và thêm 2 state này:
@@ -1028,8 +1074,27 @@
                     value: count
                 }));
             }, [devices]);
+            // status ChartData cho PieChart theo tinh trang
+            const statusChartData = useMemo(() => {
+                const statusCount = {};
+                devices.forEach(d => {
+                    const status = d.status || 'Không rõ';
+                    statusCount[status] = (statusCount[status] || 0) + 1;
+                });
+                return Object.entries(statusCount).map(([status, count]) => ({
+                    name: status,
+                    value: count
+                }));
+            }, [devices]);
 
             const COLORS = ['#8b5cf6', '#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#6366f1'];
+            
+            const STATUS_COLORS = {
+                'Đang sử dụng': '#10b981', // Green
+                'Lưu kho': '#3b82f6',      // Blue
+                'Hỏng': '#ef4444',          // Red
+                'Đã thanh lý': '#6b7280'   // Gray
+            };
 
             // Handle device actions
             const handleAddDevice = () => {
@@ -1450,7 +1515,19 @@
                 return (
                     <div className="p-6 space-y-6 fade-in">
                         <h2 className="text-3xl font-bold text-white mb-6">Báo cáo</h2>
-                        
+                        / ========== PHẦN 3: CẬP NHẬT REPORTPAGE ==========
+                            // Thêm nút "Mẫu báo cáo" vào ReportsPage, thêm sau dòng h2
+                                <div className="flex justify-between items-center mb-6">
+                                    <h2 className="text-3xl font-bold text-white">Báo cáo</h2>
+                                    <button
+                                        onClick={() => setSelectedReport('templates')}
+                                        className="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2 transition-colors"
+                                        >
+                                        <Icon name="file-text" size={20} />
+                                        <span>Mẫu báo cáo</span>
+                                    </button>
+                                </div>
+                                
                         <div className="bg-gray-800 rounded-xl p-6">
                             <div className="flex space-x-4 border-b border-gray-700 mb-6">
                                 {[
@@ -1600,8 +1677,629 @@
                     </div>
                 );
             };
+            // ========== PHẦN 2: THÊM REPORT TEMPLATES COMPONENT ==========
+            const ReportTemplates = ({ devices, onBack }) => {
+                const [reportType, setReportType] = useState(null);
+                const [reportParams, setReportParams] = useState({
+                    unit: 'Chi nhánh Đà Nẵng',
+                    month: new Date().getMonth() + 1,
+                    year: new Date().getFullYear(),
+                    preparedBy: 'Nguyễn Minh Thu',
+                    approvedBy: 'Nguyễn Đắc Quang'
+                });
 
-            
+                const reportRef = useRef(null);
+
+                // Hàm tạo PDF
+                const handleExportPDF = () => {
+                    const element = reportRef.current;
+                    if (!element) return;
+
+                    const opt = {
+                        margin: 10,
+                        filename: `bao-cao-${reportType}-${Date.now()}.pdf`,
+                        image: { type: 'jpeg', quality: 0.98 },
+                        html2canvas: { scale: 2 },
+                        jsPDF: { unit: 'mm', format: 'a4', orientation: 'landscape' }
+                    };
+
+                    // Cần thêm thư viện html2pdf.js vào HTML
+                    if (window.html2pdf) {
+                        window.html2pdf().set(opt).from(element).save();
+                    } else {
+                        alert('Thư viện html2pdf chưa được load. Vui lòng thêm vào HTML.');
+                    }
+                };
+
+                // Hàm xuất Excel
+                const handleExportExcel = () => {
+                    if (!reportType) return;
+
+                    let data = [];
+                    let filename = '';
+
+                    switch(reportType) {
+                        case 'warranty':
+                            filename = `bao-cao-bao-hanh-${reportParams.month}-${reportParams.year}.xlsx`;
+                            data = devices
+                                .filter(d => d.warrantyPeriod && d.issueDate)
+                                .map((d, idx) => {
+                                    const months = parseInt(d.warrantyPeriod) || 0;
+                                    const warrantyEnd = new Date(d.issueDate);
+                                    warrantyEnd.setMonth(warrantyEnd.getMonth() + months);
+                                    return {
+                                        'STT': idx + 1,
+                                        'Tên thiết bị': d.name,
+                                        'Số serial': d.serial,
+                                        'Mã TS': d.assetCode,
+                                        'Ngày cấp': d.issueDate ? new Date(d.issueDate).toLocaleDateString('vi-VN') : '',
+                                        'Nguồn cấp': d.source,
+                                        'Thời hạn BH': d.warrantyPeriod,
+                                        'Hình thức BH': d.warrantyType,
+                                        'Báo hào hành': warrantyEnd.toLocaleDateString('vi-VN'),
+                                        'Mô tả sự cố': '',
+                                        'Kết thúc BH': '',
+                                        'Công ty BH': d.supplier,
+                                        'Chất lượng BH': ''
+                                    };
+                                });
+                            break;
+
+                        case 'inventory':
+                            filename = `bao-cao-thiet-bi-tin-hoc-${reportParams.year}.xlsx`;
+                            data = devices.map((d, idx) => ({
+                                'STT': idx + 1,
+                                'Loại thiết bị - Tên thiết bị': d.name,
+                                'Số serial': d.serial,
+                                'Ngày cấp': d.issueDate ? new Date(d.issueDate).toLocaleDateString('vi-VN') : '',
+                                'Đơn vị quản lý': d.department,
+                                'Nguồn cấp': d.source,
+                                'Công ty cấp': d.supplier,
+                                'Hãng sản xuất': d.manufacturer,
+                                'Thời hạn BH': d.warrantyPeriod,
+                                'Hình thức BH': d.warrantyType,
+                                'Tình trạng': d.status
+                            }));
+                            break;
+
+                        case 'liquidation':
+                            filename = `bao-cao-thanh-ly-${reportParams.year}.xlsx`;
+                            data = devices
+                                .filter(d => d.status === 'Đã thanh lý' || d.status === 'Hỏng')
+                                .map((d, idx) => ({
+                                    'STT': idx + 1,
+                                    'Tên phòng': d.department,
+                                    'Tên người sử dụng': d.user,
+                                    'Loại thiết bị - Tên thiết bị': d.name,
+                                    'Mã thẻ TS': d.assetCode,
+                                    'Số serial': d.serial,
+                                    'Ngày cấp': d.issueDate ? new Date(d.issueDate).toLocaleDateString('vi-VN') : '',
+                                    'Nguồn cấp': d.source,
+                                    'Công ty cấp': d.supplier,
+                                    'Tình trạng': d.status,
+                                    'Thời hạn BH': d.warrantyPeriod
+                                }));
+                            break;
+
+                        case 'repair':
+                            filename = `so-theo-doi-sua-chua-${reportParams.year}.xlsx`;
+                            data = devices
+                                .filter(d => d.status === 'Hỏng')
+                                .map((d, idx) => ({
+                                    'STT': idx + 1,
+                                    'Tên thiết bị': d.name,
+                                    'Số serial': d.serial,
+                                    'Công ty cấp': d.supplier,
+                                    'Đơn vị sử dụng': d.department,
+                                    'Tình trạng': d.status,
+                                    'Ngày báo hỏng': '',
+                                    'Ngày trả TB': '',
+                                    'Nội dung sửa chữa': d.notes,
+                                    'Kết quả sau khi sửa': '',
+                                    'Ghi chú': ''
+                                }));
+                            break;
+                    }
+
+                    const ws = XLSX.utils.json_to_sheet(data);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Báo cáo");
+                    XLSX.writeFile(wb, filename);
+                };
+                // Hàm in
+                const handlePrint = () => {
+                    window.print();
+                };
+
+                if (!reportType) {
+                    return (
+                        <div className="p-6 space-y-6 fade-in">
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="text-3xl font-bold text-white">Mẫu báo cáo</h2>
+                                <button
+                                    onClick={onBack}
+                                    className="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg flex items-center space-x-2"
+                                >
+                                    <Icon name="arrow-left" size={20} />
+                                    <span>Quay lại</span>
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <button
+                                    onClick={() => setReportType('warranty')}
+                                    className="bg-gray-800 hover:bg-gray-750 p-6 rounded-xl text-left transition-all"
+                                >
+                                    <div className="flex items-center space-x-4 mb-3">
+                                        <div className="bg-violet-600 p-3 rounded-lg">
+                                            <Icon name="shield" size={24} className="text-white" />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-white">Báo cáo bảo hành</h3>
+                                    </div>
+                                    <p className="text-gray-400">Báo cáo bảo hành bị tin học (gồm PGD Quảng Nam)</p>
+                                </button>
+
+                                <button
+                                    onClick={() => setReportType('inventory')}
+                                    className="bg-gray-800 hover:bg-gray-750 p-6 rounded-xl text-left transition-all"
+                                >
+                                    <div className="flex items-center space-x-4 mb-3">
+                                        <div className="bg-blue-600 p-3 rounded-lg">
+                                            <Icon name="package" size={24} className="text-white" />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-white">Báo cáo thiết bị tin học</h3>
+                                    </div>
+                                    <p className="text-gray-400">Báo cáo thiết bị tin học (bao gồm phòng giao dịch Quảng Nam)</p>
+                                </button>
+
+                                <button
+                                    onClick={() => setReportType('liquidation')}
+                                    className="bg-gray-800 hover:bg-gray-750 p-6 rounded-xl text-left transition-all"
+                                >
+                                    <div className="flex items-center space-x-4 mb-3">
+                                        <div className="bg-red-600 p-3 rounded-lg">
+                                            <Icon name="trash" size={24} className="text-white" />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-white">Báo cáo thanh lý</h3>
+                                    </div>
+                                    <p className="text-gray-400">Báo cáo thiết bị tin học đã thanh lý</p>
+                                </button>
+
+                                <button
+                                    onClick={() => setReportType('repair')}
+                                    className="bg-gray-800 hover:bg-gray-750 p-6 rounded-xl text-left transition-all"
+                                >
+                                    <div className="flex items-center space-x-4 mb-3">
+                                        <div className="bg-yellow-600 p-3 rounded-lg">
+                                            <Icon name="tool" size={24} className="text-white" />
+                                        </div>
+                                        <h3 className="text-xl font-bold text-white">Sổ theo dõi sửa chữa</h3>
+                                    </div>
+                                    <p className="text-gray-400">Sổ theo dõi sửa chữa, bảo hành thiết bị tin học</p>
+                                </button>
+                            </div>
+                        </div>
+                    );
+                }
+                // Render báo cáo đã chọn
+                return (
+                    <div className="p-6 space-y-6 fade-in">
+                        <div className="flex justify-between items-center mb-6 no-print">
+                            <h2 className="text-3xl font-bold text-white">
+                                {reportType === 'warranty' && 'Báo cáo bảo hành'}
+                                {reportType === 'inventory' && 'Báo cáo thiết bị tin học'}
+                                {reportType === 'liquidation' && 'Báo cáo thanh lý'}
+                                {reportType === 'repair' && 'Sổ theo dõi sửa chữa'}
+                            </h2>
+                            <div className="flex space-x-3">
+                                <button
+                                    onClick={() => setReportType(null)}
+                                    className="bg-gray-700 hover:bg-gray-600 text-white px-4 py-2 rounded-lg flex items-center space-x-2"
+                                >
+                                    <Icon name="arrow-left" size={20} />
+                                    <span>Quay lại</span>
+                                </button>
+                                <button
+                                    onClick={handlePrint}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2"
+                                >
+                                    <Icon name="printer" size={20} />
+                                    <span>In</span>
+                                </button>
+                                <button
+                                    onClick={handleExportPDF}
+                                    className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2"
+                                >
+                                    <Icon name="file-text" size={20} />
+                                    <span>PDF</span>
+                                </button>
+                                <button
+                                    onClick={handleExportExcel}
+                                    className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg flex items-center space-x-2"
+                                >
+                                    <Icon name="download" size={20} />
+                                    <span>Excel</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Form nhập thông tin báo cáo */}
+                        <div className="bg-gray-800 rounded-xl p-6 mb-6 no-print">
+                            <h3 className="text-lg font-bold text-white mb-4">Thông tin báo cáo</h3>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div>
+                                    <label className="block text-gray-400 text-sm mb-2">Đơn vị</label>
+                                    <input
+                                        type="text"
+                                        value={reportParams.unit}
+                                        onChange={(e) => setReportParams({...reportParams, unit: e.target.value})}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-gray-400 text-sm mb-2">Tháng</label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="12"
+                                        value={reportParams.month}
+                                        onChange={(e) => setReportParams({...reportParams, month: e.target.value})}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-gray-400 text-sm mb-2">Năm</label>
+                                    <input
+                                        type="number"
+                                        value={reportParams.year}
+                                        onChange={(e) => setReportParams({...reportParams, year: e.target.value})}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-gray-400 text-sm mb-2">Người lập</label>
+                                    <input
+                                        type="text"
+                                        value={reportParams.preparedBy}
+                                        onChange={(e) => setReportParams({...reportParams, preparedBy: e.target.value})}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-gray-400 text-sm mb-2">Người duyệt</label>
+                                    <input
+                                        type="text"
+                                        value={reportParams.approvedBy}
+                                        onChange={(e) => setReportParams({...reportParams, approvedBy: e.target.value})}
+                                        className="w-full px-4 py-2 bg-gray-700 text-white rounded-lg"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Nội dung báo cáo */}
+                        <div ref={reportRef} className="bg-white text-black p-8 rounded-xl print-section">
+                            <style>{`
+                                @media print {
+                                    /* Ẩn mọi thứ trừ phần báo cáo */
+                                    body * {
+                                        visibility: hidden;
+                                    }
+                                    
+                                    /* Chỉ hiển thị phần báo cáo và con của nó */
+                                    .print-section, .print-section * {
+                                        visibility: visible;
+                                    }
+                                    
+                                    /* Đưa phần báo cáo lên top-left */
+                                    .print-section {
+                                        position: absolute;
+                                        left: 0;
+                                        top: 0;
+                                        width: 100%;
+                                        background: white !important;
+                                        color: black !important;
+                                        box-shadow: none !important;
+                                        padding: 20mm !important;
+                                    }
+                                    
+                                    /* Ẩn các nút, sidebar, header */
+                                    .no-print { 
+                                        display: none !important; 
+                                        visibility: hidden !important;
+                                    }
+                                    
+                                    /* Reset body cho print */
+                                    body { 
+                                        background: white !important; 
+                                        margin: 0 !important;
+                                        padding: 0 !important;
+                                    }
+                                    
+                                    /* Table styling */
+                                    table { 
+                                        page-break-inside: auto;
+                                        border-collapse: collapse !important;
+                                    }
+                                    tr { 
+                                        page-break-inside: avoid; 
+                                        page-break-after: auto; 
+                                    }
+                                    
+                                    /* Đảm bảo màu border hiển thị */
+                                    .report-table th, .report-table td {
+                                        border: 1px solid #000 !important;
+                                        -webkit-print-color-adjust: exact;
+                                        print-color-adjust: exact;
+                                    }
+                                    
+                                    /* Header background */
+                                    .report-table th {
+                                        background: #f0f0f0 !important;
+                                        -webkit-print-color-adjust: exact;
+                                        print-color-adjust: exact;
+                                    }
+                                }
+                                
+                                .report-table { 
+                                    width: 100%; 
+                                    border-collapse: collapse; 
+                                    margin: 20px 0;
+                                    font-size: 11px;
+                                }
+                                .report-table th, .report-table td { 
+                                    border: 1px solid #000; 
+                                    padding: 8px 4px; 
+                                    text-align: center;
+                                }
+                                .report-table th { 
+                                    background: #f0f0f0; 
+                                    font-weight: bold;
+                                }
+                                .report-header {
+                                    display: flex;
+                                    justify-content: space-between;
+                                    margin-bottom: 20px;
+                                }
+                                .report-title {
+                                    text-align: center;
+                                    margin: 20px 0;
+                                }
+                                .report-title h1 {
+                                    font-size: 16px;
+                                    font-weight: bold;
+                                    margin: 5px 0;
+                                }
+                                .report-title p {
+                                    font-size: 12px;
+                                    font-style: italic;
+                                }
+                                .signature-section {
+                                    display: flex;
+                                    justify-content: space-around;
+                                    margin-top: 40px;
+                                    font-size: 12px;
+                                }
+                                .signature-box {
+                                    text-align: center;
+                                    width: 200px;
+                                }
+                            `}</style>
+
+                            {/* Header */}
+                            <div className="report-header">
+                                <div>
+                                    <strong>Ngân hàng Phát triển Việt Nam</strong><br/>
+                                    {reportParams.unit}
+                                </div>
+                                <div style={{textAlign: 'right'}}>
+                                    {reportType === 'warranty' && 'XIV.TTTH.TBBH'}
+                                    {reportType === 'inventory' && 'Biểu XIV.TTTH.TBCT'}
+                                    {reportType === 'liquidation' && 'Biểu QLTB CN DN'}
+                                    {reportType === 'repair' && ''}
+                                </div>
+                            </div>
+
+                            {/* Title */}
+                            <div className="report-title">
+                                <h1>
+                                    {reportType === 'warranty' && `BÁO CÁO BẢO HÀNH BỊ TIN HỌC (gồm PGD Quảng Nam) (${reportParams.month.toString().padStart(2, '0')}/${reportParams.year})`}
+                                    {reportType === 'inventory' && `Báo cáo thiết bị Tin học (bao gồm phòng giao dịch Quảng Nam)`}
+                                    {reportType === 'liquidation' && `BÁO CÁO THIẾT BỊ TIN HỌC ĐÃ THANH LÝ`}
+                                    {reportType === 'repair' && `Sổ theo dõi sửa chữa, bảo hành thiết bị Tin học (${reportParams.year})`}
+                                </h1>
+                                {reportType === 'inventory' && (
+                                    <p>Quý III năm {reportParams.year} (ngày {new Date().toLocaleDateString('vi-VN')})</p>
+                                )}
+                            </div>
+
+                            {/* Table */}
+                            {reportType === 'warranty' && (
+                                <table className="report-table">
+                                    <thead>
+                                        <tr>
+                                            <th rowSpan="2">STT</th>
+                                            <th rowSpan="2">Tên thiết bị</th>
+                                            <th rowSpan="2">Số serial</th>
+                                            <th rowSpan="2">Mã thẻ TS</th>
+                                            <th rowSpan="2">Ngày cấp</th>
+                                            <th rowSpan="2">Nguồn cấp</th>
+                                            <th colSpan="2">Thời hạn bảo hành</th>
+                                            <th rowSpan="2">Báo hào hành</th>
+                                            <th rowSpan="2">Mô tả sự cố</th>
+                                            <th rowSpan="2">Kết thúc bảo hành</th>
+                                            <th rowSpan="2">Công ty bảo hành</th>
+                                            <th rowSpan="2">Chất lượng bảo hành</th>
+                                        </tr>
+                                        <tr>
+                                            <th>7</th>
+                                            <th>8</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {devices
+                                            .filter(d => d.warrantyPeriod && d.issueDate)
+                                            .map((device, idx) => {
+                                                const warrantyEnd = new Date(device.issueDate);
+                                                warrantyEnd.setMonth(warrantyEnd.getMonth() + (parseInt(device.warrantyPeriod) || 0));
+                                                return (
+                                                    <tr key={idx}>
+                                                        <td>{idx + 1}</td>
+                                                        <td style={{textAlign: 'left'}}>{device.name}</td>
+                                                        <td>{device.serial}</td>
+                                                        <td>{device.assetCode}</td>
+                                                        <td>{device.issueDate ? new Date(device.issueDate).toLocaleDateString('vi-VN') : ''}</td>
+                                                        <td>{device.source}</td>
+                                                        <td>{device.warrantyPeriod}</td>
+                                                        <td>{device.warrantyType}</td>
+                                                        <td>{warrantyEnd.toLocaleDateString('vi-VN')}</td>
+                                                        <td>{device.notes}</td>
+                                                        <td></td>
+                                                        <td>{device.supplier}</td>
+                                                        <td></td>
+                                                    </tr>
+                                                );
+                                            })}
+                                    </tbody>
+                                </table>
+                            )}
+
+                            {reportType === 'inventory' && (
+                                <table className="report-table">
+                                    <thead>
+                                        <tr>
+                                            <th>STT</th>
+                                            <th>Loại thiết bị - Tên thiết bị</th>
+                                            <th>Số serial</th>
+                                            <th>Ngày cấp</th>
+                                            <th>Đơn vị quản lý</th>
+                                            <th>Nguồn cấp</th>
+                                            <th>Công ty cấp</th>
+                                            <th>Hãng sản xuất</th>
+                                            <th>Thời hạn BH</th>
+                                            <th>Hình thức BH</th>
+                                            <th>Tình trạng</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {devices.map((device, idx) => (
+                                            <tr key={idx}>
+                                                <td>{idx + 1}</td>
+                                                <td style={{textAlign: 'left'}}>{device.name}</td>
+                                                <td>{device.serial}</td>
+                                                <td>{device.issueDate ? new Date(device.issueDate).toLocaleDateString('vi-VN') : ''}</td>
+                                                <td>{device.department}</td>
+                                                <td>{device.source}</td>
+                                                <td>{device.supplier}</td>
+                                                <td>{device.manufacturer}</td>
+                                                <td>{device.warrantyPeriod}</td>
+                                                <td>{device.warrantyType}</td>
+                                                <td>{device.status}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            )}
+
+                            {reportType === 'liquidation' && (
+                                <table className="report-table">
+                                    <thead>
+                                        <tr>
+                                            <th>STT</th>
+                                            <th>Tên phòng</th>
+                                            <th>Tên người sử dụng</th>
+                                            <th>Loại thiết bị - Tên thiết bị</th>
+                                            <th>Mã thẻ Tài sản</th>
+                                            <th>Số serial</th>
+                                            <th>Ngày cấp</th>
+                                            <th>Nguồn cấp</th>
+                                            <th>Công ty cấp</th>
+                                            <th>Tình trạng</th>
+                                            <th>Thời hạn BH</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {devices
+                                            .filter(d => d.status === 'Đã thanh lý' || d.status === 'Hỏng')
+                                            .map((device, idx) => (
+                                                <tr key={idx}>
+                                                    <td>{idx + 1}</td>
+                                                    <td>{device.department}</td>
+                                                    <td>{device.user}</td>
+                                                    <td style={{textAlign: 'left'}}>{device.name}</td>
+                                                    <td>{device.assetCode}</td>
+                                                    <td>{device.serial}</td>
+                                                    <td>{device.issueDate ? new Date(device.issueDate).toLocaleDateString('vi-VN') : ''}</td>
+                                                    <td>{device.source}</td>
+                                                    <td>{device.supplier}</td>
+                                                    <td>{device.status}</td>
+                                                    <td>{device.warrantyPeriod}</td>
+                                                </tr>
+                                            ))}
+                                    </tbody>
+                                </table>
+                            )}
+
+                            {reportType === 'repair' && (
+                                <table className="report-table">
+                                    <thead>
+                                        <tr>
+                                            <th>STT</th>
+                                            <th>Tên thiết bị</th>
+                                            <th>Số serial</th>
+                                            <th>Công ty cấp</th>
+                                            <th>Đơn vị sử dụng</th>
+                                            <th>Tình trạng</th>
+                                            <th>Ngày báo hỏng</th>
+                                            <th>Ngày trả TB</th>
+                                            <th>Nội dung sửa chữa, bảo hành</th>
+                                            <th>Kết quả sau khi sửa chữa</th>
+                                            <th>Ghi chú</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {devices
+                                            .filter(d => d.status === 'Hỏng')
+                                            .map((device, idx) => (
+                                                <tr key={idx}>
+                                                    <td>{idx + 1}</td>
+                                                    <td style={{textAlign: 'left'}}>{device.name}</td>
+                                                    <td>{device.serial}</td>
+                                                    <td>{device.supplier}</td>
+                                                    <td>{device.department}</td>
+                                                    <td>{device.status}</td>
+                                                    <td></td>
+                                                    <td></td>
+                                                    <td style={{textAlign: 'left'}}>{device.notes}</td>
+                                                    <td></td>
+                                                    <td></td>
+                                                </tr>
+                                            ))}
+                                    </tbody>
+                                </table>
+                            )}
+
+                            {/* Signature */}
+                            <div className="signature-section">
+                                <div className="signature-box">
+                                    <strong>Cán bộ tin học</strong>
+                                    <p style={{fontStyle: 'italic', fontSize: '10px'}}>(Ký, ghi rõ họ và tên)</p>
+                                    <div style={{marginTop: '60px'}}>
+                                        <strong>{reportParams.preparedBy}</strong>
+                                    </div>
+                                </div>
+                                <div className="signature-box">
+                                    <strong>Giám đốc {reportParams.unit}</strong>
+                                    <p style={{fontStyle: 'italic', fontSize: '10px'}}>(Ký, đóng dấu, ghi rõ họ và tên)</p>
+                                    <div style={{marginTop: '60px'}}>
+                                        <strong>{reportParams.approvedBy}</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                );
+            };
 
             const DeleteModal = () => {
                 if (modalType !== 'delete') return null;
@@ -1690,7 +2388,9 @@
                             stats={stats}
                             activityData={activityData}
                             deviceTypeData={deviceTypeData}
+                            statusChartData={statusChartData}
                             COLORS={COLORS}
+                            STATUS_COLORS={STATUS_COLORS}
                             refreshKey={refreshKey}
                             />}
                         // ============= PHẦN 5: CẬP NHẬT PROPS CỦA DEVICESPAGE =============
@@ -1718,7 +2418,17 @@
                                 handleFileUpload={handleFileUpload}
                                 fileInputRef={fileInputRef}
                         />}
-                        {currentPage === 'reports' && <ReportsPage />}
+                        /* {currentPage === 'reports' && <ReportsPage />} */
+                        {currentPage === 'reports' && (
+                            selectedReport === 'templates' ? (
+                                <ReportTemplates 
+                                    devices={devices}
+                                    onBack={() => setSelectedReport(null)}
+                                />
+                            ) : (
+                                <ReportsPage />
+                            )
+                        )}
                     </div>
                     {/* Thêm modal cho văn phòng */}
                     {deviceCategory === 'office' ? (
